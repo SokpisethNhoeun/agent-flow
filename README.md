@@ -256,6 +256,11 @@ Requires Orca **1.4.259** or later.
 
 ## Development
 
+**Releasing:** raise `version` in `plugin/orca-plugin.json` and `package.json`, run `npm run check`,
+commit, then `node scripts/release-commit.mjs`. It makes a commit on the `release` branch whose root
+is `plugin/` and tags it `v<version>`; push `main`, `release` and the tag. Orca installs and updates
+from the newest version tag, so users get only the plugin folder.
+
 ```sh
 npm install
 npm run build       # dist/worker.mjs + dist/ui/* (committed, so Git installs need no build)
