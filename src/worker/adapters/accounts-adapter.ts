@@ -6,6 +6,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import type { AccountRecord, AccountRef } from '../../shared/model.ts'
+import { maskEmail } from '../../shared/mask-email.ts'
 import { str, type WorkerContext } from '../context.ts'
 
 type CliAccount = { id: string; email?: string | null; home?: string | null }
@@ -21,6 +22,8 @@ export class AccountsAdapter {
   /** Session files also carry the agent CLI's pid and busy/idle status: live evidence. */
   private sessionProcess = new Map<string, { pid: number; procStart: string | null; status: string | null; updatedAt: number | null }>()
   private terminalAccount = new Map<string, string>()
+  /** Full addresses stay in the worker (team labels may be keyed by them); views get masked ones. */
+  private emails = new Map<string, string>()
 
   constructor(private readonly ctx: WorkerContext) {}
 
@@ -72,10 +75,11 @@ export class AccountsAdapter {
       for (const account of info.accounts) {
         seen.add(account.id)
         const email = str(account.email)
+        if (email) this.emails.set(account.id, email)
         const record: AccountRecord = {
           id: account.id,
           provider,
-          email,
+          email: email ? maskEmail(email) : null,
           label: labels.accountTeams[account.id] ?? (email ? labels.accountTeams[email] : undefined) ?? null,
           active: info.activeAccountId === account.id
         }
@@ -154,7 +158,8 @@ export class AccountsAdapter {
   private ref(accountId: string, source: AccountRef['source']): AccountRef {
     const account = this.ctx.store.read().accounts[accountId]
     const labels = this.ctx.store.read().labels
-    const label = labels.accountTeams[accountId] ?? (account?.email ? labels.accountTeams[account.email] : undefined) ?? account?.email ?? null
+    const email = this.emails.get(accountId)
+    const label = labels.accountTeams[accountId] ?? (email ? labels.accountTeams[email] : undefined) ?? account?.email ?? null
     return { accountId, label, provider: account?.provider ?? null, source }
   }
 }

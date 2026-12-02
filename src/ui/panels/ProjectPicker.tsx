@@ -29,22 +29,28 @@ export function useProjectList(): { key: string; name: string; live: number; tot
   }, [state])
 }
 
-export function ProjectPicker() {
-  const { viewStore, surface } = useApp()
+export function ProjectSelect() {
+  const { viewStore } = useApp()
   const view = useViewState()
   const projects = useProjectList()
   return (
-    <>
-      <Select
+    <Select
         ariaLabel="Project"
         value={view.filters.projectKey}
         onChange={(projectKey) => viewStore.setFilters({ projectKey })}
-        style={{ maxWidth: surface === 'panel' ? 150 : 220 }}
+        style={{ maxWidth: 180 }}
         options={[
           { value: 'all', label: 'All projects' },
           ...projects.map((p) => ({ value: p.key, label: p.name, hint: p.total ? (p.live ? `${p.live} live of ${p.total}` : `${p.total} agent${p.total === 1 ? '' : 's'}`) : 'No agents yet', dot: p.live ? ('live' as const) : ('muted' as const) }))
         ]}
       />
+  )
+}
+
+export function GroupingToggle() {
+  const { viewStore } = useApp()
+  const view = useViewState()
+  return (
       <Segmented
         ariaLabel="Grouping"
         value={view.groupByProject ? 'boxes' : 'flat'}
@@ -54,6 +60,5 @@ export function ProjectPicker() {
           { value: 'flat', label: 'Flat', title: 'One graph without project boxes' }
         ]}
       />
-    </>
   )
 }

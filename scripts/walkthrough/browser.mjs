@@ -75,6 +75,12 @@ export function createBrowser(orca, page) {
     evaluate,
     findRef,
     click: (role, name, nth) => orca(['click', ...P, '--element', findRef(role, name, nth)]),
+    /** A toolbar action: its button, or its entry in the More menu when the row is too narrow. */
+    toolbar: (name) => {
+      if (evaluate(`T.all('.af-toolbar > button').some((e) => e.getAttribute('aria-label') === ${JSON.stringify(name)})`)) return api.click('button', name)
+      api.click('button', 'More controls')
+      return api.click('menuitem', name)
+    },
     hover: (role, name) => orca(['hover', ...P, '--element', findRef(role, name)]),
     key: (k) => orca(['keypress', ...P, '--key', k]),
     type: (text) => orca(['type', ...P, '--input', text]),

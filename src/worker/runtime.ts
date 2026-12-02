@@ -28,7 +28,8 @@ import { ViewerTracker } from './state/viewers.ts'
 import { OutputWatcher } from './commands/output-watcher.ts'
 import { AttachmentStore, attachmentsRoot } from './commands/attachments.ts'
 import { StarPromptStore } from './state/star-prompt.ts'
-import { UpdateChecker } from './update/update-check.ts'
+import { callOrcaRuntime } from './runtime-rpc/orca-runtime-client.ts'
+import { installedKey, UpdateChecker } from './update/update-check.ts'
 import { connectPanels } from './transport/panel-bridge.ts'
 
 type Settings = {
@@ -122,6 +123,7 @@ export class AgentFlowRuntime {
       ownTerminals: this.ownTerminals,
       settings: () => ({ actAsCoordinator: this.settings.actAsCoordinator, chatSend: this.settings.chatSend }),
       sendChat: (sessionId, text) => sendChatMessage(sessionId, text),
+      chatRpc: (method, params) => callOrcaRuntime(method, params),
       updateLabels: (labels) => this.saveLabels(labels),
       dashboardInfo: () => ({ enabled: Boolean(this.dashboard), url: this.dashboard?.url ?? null }),
       refresh: () => this.kick(),
@@ -133,6 +135,7 @@ export class AgentFlowRuntime {
       starPrompt: new StarPromptStore(stateDir()),
       // The plugin folder is one level above dist/worker.mjs.
       updates: new UpdateChecker(fileURLToPath(new URL('..', import.meta.url)), () => this.settings.checkUpdates),
+      pluginKey: installedKey(fileURLToPath(new URL('..', import.meta.url))) ?? 'local.agent-flow',
       setDashboardControls: async (enabled) => {
         await this.orca.settings.set('dashboardControls', enabled)
         this.settings = await this.readSettings()

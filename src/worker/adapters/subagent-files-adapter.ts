@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import type { AgentRecord } from '../../shared/model.ts'
 import { redactAndTruncate } from '../../shared/redact.ts'
 import { newAgent, type WorkerContext } from '../context.ts'
+import { lastOpenToolUse } from '../pending/transcript-pending.ts'
 
 type Meta = { agentType?: string; description?: string; toolUseId?: string; model?: string; finished?: boolean; spawnDepth?: number; workflowPhase?: string }
 
@@ -24,7 +25,6 @@ const ACTIVE_WRITE_MS = 90_000
  * crashed one does not stay "working" forever.
  */
 const OPEN_TOOL_MS = 30 * 60 * 1000
-const TAIL_BYTES = 64 * 1024
 const RECENT_SESSION_MS = 6 * 60 * 60 * 1000
 const DIR_RETRY_MS = 60_000
 const MAX_SESSIONS_PER_SCAN = 40
@@ -132,31 +132,7 @@ export class SubagentFilesAdapter {
   private async endsWithOpenToolCall(path: string, mtime: number): Promise<boolean> {
     const cached = this.openToolCache.get(path)
     if (cached && cached.mtime === mtime) return cached.open
-    let isOpen = false
-    try {
-      const handle = await open(path, 'r')
-      try {
-        const { size } = await handle.stat()
-        const start = Math.max(0, size - TAIL_BYTES)
-        const { buffer, bytesRead } = await handle.read(Buffer.alloc(size - start), 0, size - start, start)
-        const lines = buffer.subarray(0, bytesRead).toString('utf8').trimEnd().split('\n')
-        for (let i = lines.length - 1; i >= 0; i--) {
-          let entry: { type?: string; message?: { content?: unknown } }
-          try {
-            entry = JSON.parse(lines[i])
-          } catch {
-            continue // a partial first line of the tail
-          }
-          const content = entry.message?.content
-          isOpen = entry.type === 'assistant' && Array.isArray(content) && content.some((block) => (block as { type?: string })?.type === 'tool_use')
-          break
-        }
-      } finally {
-        await handle.close()
-      }
-    } catch {
-      isOpen = false
-    }
+    const isOpen = (await lastOpenToolUse(path)) !== null
     this.openToolCache.set(path, { mtime, open: isOpen })
     if (this.openToolCache.size > 500) this.openToolCache.delete(this.openToolCache.keys().next().value!)
     return isOpen

@@ -162,3 +162,14 @@
 /* "A new version is available" banner under the toolbar */
 .af-banner.af-update { background: color-mix(in srgb, var(--af-running) 10%, var(--af-card)); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-left: 3px solid var(--af-running); }
 .af-banner.af-update > span { flex: 1; min-width: 180px; }
+
+/* Agent picker (start a run) */
+.af-agent-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.af-agent-option { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--af-border); background: transparent; color: var(--af-fg); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.af-agent-option b, .af-agent-option small { display: block; }
+.af-agent-option b { font-size: 13px; font-weight: 500; }
+.af-agent-option small { font-size: 11px; color: var(--af-muted-fg); }
+.af-agent-option:hover:not(:disabled) { background: var(--af-accent); }
+.af-agent-option:focus-visible { outline: 2px solid var(--af-ring); outline-offset: 1px; }
+.af-agent-option[data-state=on] { border-color: var(--af-ring); background: var(--af-accent); box-shadow: inset 0 0 0 1px var(--af-ring); }
+.af-agent-option:disabled { opacity: .55; cursor: not-allowed; }

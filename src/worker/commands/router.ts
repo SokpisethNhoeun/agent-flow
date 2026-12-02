@@ -12,6 +12,9 @@ import { inspectWorktree } from '../git/git-inspect.ts'
 import type { Persistence } from '../state/persistence.ts'
 import { commandAvailability } from './availability.ts'
 import { coordinatorArgs, shellQuote } from './coordinator-commands.ts'
+import { answerChat, answerPending, readPending } from '../pending/pending-request.ts'
+import { launchTeam, teamAgents } from './team-launch.ts'
+import { terminalText } from './terminal-paste.ts'
 import { readWorkerOutput } from './transcript.ts'
 import { chatSessionIdFromPaneKey } from '../runtime-rpc/chat-send.ts'
 import { readClaudeImage, readClaudeTranscript } from './claude-transcript.ts'
@@ -39,6 +42,14 @@ export type RouterDeps = {
   starPrompt?: StarPromptStore
   /** New-version checks and `orca plugin update`. */
   updates?: UpdateChecker
+  /** Folders searched for agent CLIs (tests pass their own). */
+  agentDirs?: () => string[]
+  /** This copy's plugin key, to read its own log after a failed launch. */
+  pluginKey?: string
+  /** Waits (tests pass an instant one). */
+  sleep?: (ms: number) => Promise<void>
+  /** Orca's local runtime for chat sessions (tests pass a fake). */
+  chatRpc?: <T>(method: string, params: unknown) => Promise<T>
   /** The plugin's own `dashboardControls` setting (same switch as in Orca Settings). */
   setDashboardControls?: (enabled: boolean) => Promise<{ controls: boolean }>
   setDashboard: (enabled: boolean) => Promise<{ enabled: boolean; url: string | null }>
@@ -119,6 +130,28 @@ export class CommandRouter {
         return this.deps.updates ? ok(await this.deps.updates.check(request.params.force === true)) : fail('unsupported', 'Update checks are not available here.')
       case 'update.run':
         return this.deps.updates ? ok(await this.deps.updates.update(this.deps.ctx.cli)) : fail('unsupported', 'Updating is not available here.')
+      case 'agent.pending': {
+        const agent = this.deps.ctx.store.read().agents[p.agentId]
+        return agent ? ok({ pending: await readPending(this.pendingDeps(), agent) }) : fail('not_found', 'That agent is no longer known.')
+      }
+      case 'agent.answer': {
+        const agent = this.deps.ctx.store.read().agents[p.agentId]
+        if (!agent) return fail('not_found', 'That agent is no longer known.')
+        const confirmed = request.confirmed === true
+        const optionIds = (request.params.optionIds as string[] | undefined) ?? []
+        if (p.itemId && p.revision) {
+          if (!optionIds.length) return fail('invalid_params', 'Choose an answer first.')
+          const answered = await answerChat(this.pendingDeps(), agent, p.itemId, Number(p.revision), optionIds, confirmed)
+          return answered.ok ? ok(answered.result) : fail(answered.code, answered.message)
+        }
+        if (!p.key || !p.fingerprint) return fail('invalid_params', 'Choose an answer first.')
+        const result = await answerPending(this.pendingDeps(), agent, p.key, p.fingerprint, confirmed)
+        return result.ok ? ok(result.result) : fail(result.code, result.message)
+      }
+      case 'team.agents':
+        return ok({ agents: await teamAgents(this.deps) })
+      case 'team.launch':
+        return launchTeam(this.deps, { workspaceId: p.workspaceId, primary: p.primary, workers: (request.params.workers as string[] | undefined) ?? [], prompt: p.prompt })
       case 'star.visit':
         return this.deps.starPrompt ? ok(await this.deps.starPrompt.visit()) : ok({ show: false })
       case 'star.answer':
@@ -288,7 +321,7 @@ export class CommandRouter {
     const route = chatSessionIdFromPaneKey(agent.paneKey) && !agent.terminalId ? 'chat' : agent.agent === 'claude' || agent.agent === null ? 'claude-terminal' : 'other'
     const text = [rawText.trim(), ...paths.map((path) => mentionFor(path, route))].filter(Boolean).join(' ')
     if (agent.terminalId && ctx.orca.host.has('terminal.sendText')) {
-      const result = await ctx.orca.host.call('terminal.sendText', { terminalId: agent.terminalId, text, enter: true })
+      const result = await ctx.orca.host.call('terminal.sendText', { terminalId: agent.terminalId, text: terminalText(text), enter: true })
       return result.accepted ? ok({ via: 'terminal', delivered: true }) : fail('action_failed', 'Orca did not accept the text for that terminal.')
     }
     const chatSession = chatSessionIdFromPaneKey(agent.paneKey)
@@ -350,6 +383,10 @@ export class CommandRouter {
     const update = await this.coordinatorCommand({ requestId: 'internal', kind: 'task.update', params: { taskId, runId, status: 'failed', result: 'cancelled' } })
     if (update.ok) return ok({ stopped, marked: true })
     return { ok: false, error: { code: update.error.code, message: `Stopped ${stopped.length} worker(s). ${update.error.message}` }, manual: update.manual }
+  }
+
+  private pendingDeps() {
+    return { ctx: this.deps.ctx, transcriptPath: this.deps.claudeTranscriptPath, sleep: this.deps.sleep, rpc: this.deps.settings().chatSend ? (this.deps.chatRpc ?? null) : null }
   }
 
   private async coordinatorCommand(request: CommandRequest): Promise<CommandResponse> {

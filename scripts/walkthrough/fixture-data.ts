@@ -16,6 +16,7 @@ export function fixtureState(now: number): FlowState {
   for (const kind of ALL_COMMANDS) state.capabilities.commands[kind] = { available: true, mode: 'direct', reason: null }
   Object.assign(state.capabilities, { cliAvailable: true, dashboardControls: true, chatSend: true, hooks: true })
   state.runs.run_fx = makeRun('run_fx', { objective: '[Test fixture] Build the login page', state: 'active', startedAt: now - 42 * MIN, taskCount: 4 })
+  state.worktrees.ws_fx = { id: 'ws_fx', name: 'Test workspace', path: '/fx/login', branch: 'fx/main', project: 'Test project', projectId: null, hostId: 'local', kind: 'worktree', status: null, terminalCount: 1, lastActivityAt: now, version: 1 }
   const account = { accountId: 'fx', label: 'Test account', provider: 'claude', source: 'config' as const }
   const worker = (id: string, task: string, extra: Parameters<typeof makeAgent>[1]) =>
     makeAgent(id, { role: 'worker', agent: 'claude', runId: 'run_fx', taskId: task, dispatchId: `d_${id}`, model: 'claude-sonnet-5-5', branch: `fx/${task}`, account, lastSeenAt: now, startedAt: now - 30 * MIN, ...extra })
@@ -23,7 +24,7 @@ export function fixtureState(now: number): FlowState {
   state.agents.w_done = worker('w_done', 't_ui', { title: 'Worker: UI', state: 'done', live: false, tokens: 180_000, parentId: 'lead' })
   state.agents.w_fail = worker('w_fail', 't_tests', { title: 'Worker: tests', state: 'failed', live: false, tokens: 95_000, parentId: 'lead', failureCount: 1 })
   state.agents.w_live = worker('w_live', 't_api', { title: 'Worker: API', state: 'working', live: true, tokens: 240_000, parentId: 'lead', terminalId: 'term_fx', stateSince: now - 5 * MIN })
-  state.agents.w_block = worker('w_block', 't_docs', { title: 'Worker: docs', state: 'blocked', live: true, tokens: 12_000, parentId: 'lead', stateSince: now - 3 * MIN })
+  state.agents.w_block = worker('w_block', 't_docs', { title: 'Worker: docs', state: 'blocked', live: true, terminalId: 'term_fx_docs', tokens: 12_000, parentId: 'lead', stateSince: now - 3 * MIN })
   state.tasks.t_ui = makeTask('t_ui', { runId: 'run_fx', title: 'Build login form', state: 'DONE', orcaStatus: 'completed', assigneeAgentId: 'w_done', createdAt: now - 40 * MIN, completedAt: now - 20 * MIN })
   state.tasks.t_tests = makeTask('t_tests', { runId: 'run_fx', title: 'Write login tests', state: 'FAILED', orcaStatus: 'failed', assigneeAgentId: 'w_fail', deps: ['t_ui'], createdAt: now - 19 * MIN, completedAt: now - 8 * MIN })
   state.tasks.t_api = makeTask('t_api', { runId: 'run_fx', title: 'Session API', state: 'RUNNING', orcaStatus: 'dispatched', assigneeAgentId: 'w_live', createdAt: now - 30 * MIN })

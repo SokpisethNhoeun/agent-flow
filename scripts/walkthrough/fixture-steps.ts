@@ -2,10 +2,11 @@
 // walkthrough these press Confirm, Retry, Stop and Send: the stand-in server only records them.
 import { sleep } from './browser.mjs'
 import type { Recorded } from './fixture-server.ts'
+import { ONE_ROW, promptActionSteps } from './prompt-action-steps.ts'
 import { FIXTURE_PNG } from './fixture-data.ts'
 
 type Browser = ReturnType<typeof import('./browser.mjs').createBrowser>
-type Server = { commands: Recorded[]; refresh: () => Promise<void>; streamReply: (text: string) => void; setLive: (live: boolean) => Promise<void>; grow: (n: number) => Promise<void>; setAgentState: (id: string, state: string) => Promise<void>; starOn: () => Promise<void>; updateOn: () => Promise<void> }
+type Server = { commands: Recorded[]; refresh: () => Promise<void>; streamReply: (text: string) => void; setLive: (live: boolean) => Promise<void>; grow: (n: number) => Promise<void>; setAgentState: (id: string, state: string) => Promise<void>; starOn: () => Promise<void>; chatQuestion: () => Promise<void>; updateOn: () => Promise<void> }
 
 export function fixtureSteps(b: Browser, server: Server) {
   const sent = async (kind: string, test: (c: Recorded) => boolean = () => true) => {
@@ -13,7 +14,7 @@ export function fixtureSteps(b: Browser, server: Server) {
     return server.commands.filter((c) => c.kind === kind && test(c))
   }
   return [
-    { name: 'Dashboard loaded with test data', act: () => {}, expect: `T.all('.react-flow__node').length > 0 && T.text().includes('[Test fixture]')` },
+    { name: 'Dashboard loaded with test data', act: () => {}, expect: `T.css('.af-toolbar').offsetHeight <= 46 && T.all('.react-flow__node').length > 0 && T.text().includes('[Test fixture]')` },
     // Regression: a selected card vanishing and coming back (agents going idle under “Active”) used
     // to make the selection flip forever and crash the page.
     { name: 'Right-click the lead card', act: () => b.rightClick('.react-flow__node:not(.react-flow__node-project)'), expect: `T.open('menu')` },
@@ -36,6 +37,15 @@ export function fixtureSteps(b: Browser, server: Server) {
     { name: 'Esc clears it', act: () => b.key('Escape'), expect: `T.text().includes('Nothing selected')` },
     { name: 'Open “needs you”', act: () => b.click('button', /needs? you$/), expect: `T.open('menu') && T.all('[role=menuitem]').length >= 2` },
     { name: 'Pick the blocked worker', act: () => b.click('menuitem', /Worker: docs/), expect: `!T.open('menu') && (document.querySelector('.af-side.right .af-panel-head') || {}).innerText === 'Worker: docs'` },
+    { name: 'Its Chat tab: “Needs your answer”', act: () => b.click('tab', /^Chat/), expect: `!!T.css('.af-pending') && T.css('.af-pending').innerText.includes('npm run docs:build') && T.all('.af-pending-choices button').length === 3`, settle: 2500 },
+    { name: 'Press “Yes”', act: () => b.click('button', /^1\s*Yes$/), expect: `!!T.css('.af-pending')`, check: async () => (await sent('agent.answer', (c) => c.params.key === '1' && c.params.fingerprint === '0123456789abcdef')).length === 1, settle: 1500 },
+    { name: '“Don’t ask again” asks first', act: () => b.click('button', /^2\s*Yes, and don/), expect: `T.text().includes('Allow from now on?')`, check: async () => (await sent('agent.answer', (c) => c.params.key === '2')).length === 0 },
+    { name: 'Cancel it', act: () => b.click('button', 'Cancel'), expect: `!T.text().includes('Allow from now on?')`, check: async () => (await sent('agent.answer', (c) => c.params.key === '2')).length === 0 },
+    // A chat session's question, answered with Orca's own option ids.
+    { name: 'Agent asks a chat question', act: () => server.chatQuestion(), expect: `T.all('.af-pending-option').length === 4 && T.text().includes('Which database?')`, settle: 4500 },
+    { name: 'Pick “SQLite”', act: () => b.click('radio', /SQLite/), expect: `T.all('.af-pending-option[aria-checked=true]').length === 1 && T.btn('Send answer').disabled` },
+    { name: 'Pick “Unit tests” and “Lint”', act: () => { b.click('checkbox', /Unit tests/); b.click('checkbox', /Lint/) }, expect: `T.all('.af-pending-option[aria-checked=true]').length === 3 && !T.btn('Send answer').disabled` },
+    { name: 'Send answer', act: () => b.click('button', 'Send answer'), check: async () => (await sent('agent.answer', (c) => c.params.itemId === 'orca:fx-prompt' && c.params.revision === '2' && JSON.stringify(c.params.optionIds) === '["q1:choice-2","q2:choice-1","q2:choice-2"]')).length === 1, settle: 1500 },
     { name: 'Inspector: Log tab', act: () => b.click('tab', /^Log/), expect: `T.tab('Log').getAttribute('data-state') === 'active'` },
     { name: 'Inspector: Git tab', act: () => b.click('tab', /^Git/), expect: `T.tab('Git').getAttribute('data-state') === 'active'`, settle: 1500 },
     { name: 'Inspector: Actions tab', act: () => b.click('tab', /^Actions/), expect: `T.tab('Actions').getAttribute('data-state') === 'active' && T.text().includes('Stop worker')` },
@@ -87,7 +97,8 @@ export function fixtureSteps(b: Browser, server: Server) {
       settle: 20000
     },
     { name: 'Type a caption and send with the image', act: async () => { b.click('textbox', /^Message /); b.type('[Test fixture] what is wrong here?'); await sleep(200); b.click('button', 'Send message') }, expect: `!T.css('.af-chat-attachment')`, check: async () => (await sent('agent.attach', (c) => c.params.done === true)).length >= 1 && (await sent('agent.prompt', (c) => Array.isArray(c.params.attachments) && c.params.attachments.length === 2 && String(c.params.text).includes('what is wrong'))).length === 1, settle: 3000 },
-    { name: 'Open the timeline panel', act: () => b.click('button', 'Toggle timeline'), expect: `!!T.tab('History')`, optional: `!T.tab('History')` },
+    ...promptActionSteps(b, sent),
+    { name: 'Open the timeline panel', act: () => b.toolbar('Toggle timeline'), expect: `!!T.tab('History')`, optional: `!T.tab('History')` },
     { name: 'Open the History tab', act: () => b.click('tab', /^History/), expect: `T.text().includes('Pick two runs')`, settle: 3000 },
     { name: 'Pick run A', act: () => b.click('checkbox', /yesterday/), expect: `T.text().includes('Pick one more run')` },
     { name: 'Pick run B', act: () => b.click('checkbox', /Compare: \[Test fixture\] Build the login page$/), expect: `T.text().includes('2 runs picked')` },
@@ -119,10 +130,13 @@ export function fixtureSteps(b: Browser, server: Server) {
 export function compactSteps(b: Browser) {
   return [
     { name: 'Loads in the compact layout', act: () => {}, expect: `T.all('.react-flow__node').length > 0 && !!document.querySelector('.af-compact')` },
-    { name: 'Toolbar fits (no page scroll)', act: () => {}, expect: `document.documentElement.scrollWidth <= innerWidth + 1` },
+    { name: 'Toolbar is one row and fits', act: () => {}, expect: `(() => { const t = T.css('.af-toolbar'); return document.documentElement.scrollWidth <= innerWidth + 1 && t.offsetHeight <= 46 && t.scrollWidth <= t.clientWidth && !!T.btn('More controls') })()` },
+    { name: 'Open “More controls”', act: () => b.click('button', 'More controls'), expect: `T.open('menu') && T.text().includes('Team and role labels')` },
+    { name: 'Close it', act: () => b.key('Escape'), expect: `!T.open('menu')` },
     { name: 'Open “needs you”', act: () => b.click('button', /needs? you$/), expect: `T.open('menu')` },
     { name: 'Pick the blocked worker (inspector overlay)', act: () => b.click('menuitem', /Worker: docs/), expect: `!T.open('menu') && !!T.tab('Chat')` },
     { name: 'Open the Chat tab', act: () => b.click('tab', /^Chat/), expect: `T.tab('Chat').getAttribute('data-state') === 'active'`, settle: 2000 },
+    { name: 'Message toolbar is one row', act: () => {}, expect: ONE_ROW },
     { name: 'Inspector fits the width', act: () => {}, expect: `document.querySelector('.af-side.right').getBoundingClientRect().right <= innerWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1` },
     { name: 'Close the inspector', act: () => b.click('button', 'Close inspector'), expect: `!T.tab('Chat')` },
     { name: 'Open the run dropdown', act: () => b.click('combobox', 'Orchestration run'), expect: `T.open('listbox')` },

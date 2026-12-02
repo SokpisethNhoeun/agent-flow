@@ -11,7 +11,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { homedir, platform } from 'node:os'
 import { join } from 'node:path'
 
-const ALLOWED = new Set(['agentSession.history', 'agentSession.send'])
+const ALLOWED = new Set(['agentSession.history', 'agentSession.send', 'agentSession.currentRequests', 'agentSession.respondToQuestion', 'agentSession.respondToApproval'])
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 const METADATA_FILE = 'orca-runtime.json'
 

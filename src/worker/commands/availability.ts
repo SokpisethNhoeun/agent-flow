@@ -21,7 +21,11 @@ export function commandAvailability(kind: CommandKind, probe: Probe): CommandAva
     case 'terminal.read':
       return host('terminal.read')
     case 'agent.launch':
+    case 'team.launch':
       return host('agent.launch')
+    case 'agent.answer':
+      // Terminals need terminal.sendText; chat sessions use Orca's runtime (checked per request).
+      return { available: true, mode: 'direct', reason: null }
     case 'agent.resume':
       return host('agent.resume')
     case 'agent.stop':
@@ -57,6 +61,8 @@ export function commandAvailability(kind: CommandKind, probe: Probe): CommandAva
     case 'star.visit':
     case 'update.check':
     case 'update.run':
+    case 'team.agents':
+    case 'agent.pending':
     case 'star.answer':
     case 'dashboard.info':
     case 'entity.detail':

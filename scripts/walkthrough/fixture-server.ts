@@ -1,9 +1,10 @@
-// A stand-in dashboard server for the fixture walkthrough: serves the real built UI (dist/ui) with
+// A stand-in dashboard server for the fixture walkthrough: serves the real built UI (plugin/dist/ui) with
 // test data, records every command the UI sends, and can push a live-output notice on demand.
 // Loopback only, random port, test token; it never talks to Orca or any agent.
 import { createServer, type ServerResponse } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, join, resolve, sep } from 'node:path'
+import { TEAM_AGENTS } from '../../src/shared/prompt-actions/agents.ts'
 import { FIXTURE_PNG, fixtureConversation, fixtureHistory, fixtureState, fixtureSubagents } from './fixture-data.ts'
 
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' }
@@ -22,6 +23,8 @@ export async function startFixtureServer(uiDir: string) {
   let starOn = false
   /** Pretend a newer release exists after /__test/update-on. */
   let updateOn = false
+  /** The blocked worker asks a chat question instead, after /__test/chat-question. */
+  let chatQuestion = false
   const initiallyLive = new Set(Object.values(state.agents).filter((a) => a.live).map((a) => a.id))
   const initialState = new Map(Object.values(state.agents).map((a) => [a.id, a.state]))
   /** The live worker "writes" a reply: the next read includes it, and views are told at once. */
@@ -42,6 +45,20 @@ export async function startFixtureServer(uiDir: string) {
         return { current: '0.1.5', latest: updateOn ? '0.1.6' : null, newer: updateOn, releaseUrl: 'https://github.com/SokpisethNhoeun/agent-flow/releases/tag/v0.1.6', pluginKey: 'sokpisethnhoeun.agent-flow' }
       case 'update.run':
         return { updated: false, approveCommand: 'orca plugin update sokpisethnhoeun.agent-flow --approve ap1-0000000000000000test', reason: 'The new version asks for more access, so Orca needs your approval.' }
+      case 'agent.pending':
+        if (params.agentId !== 'w_block') return { pending: null }
+        if (chatQuestion)
+          return { pending: { kind: 'question', title: 'Asks you a question', detail: null, choices: [], target: { kind: 'chat', itemId: 'orca:fx-prompt', revision: 2 }, answer: { can: true }, questions: [
+            { id: 'q1', question: '[Test fixture] Which database?', header: 'Database', multiSelect: false, options: [{ id: 'q1:choice-1', label: 'Postgres', description: 'Relational, with migrations' }, { id: 'q1:choice-2', label: 'SQLite', description: 'One file, no server' }] },
+            { id: 'q2', question: '[Test fixture] Which checks should run?', header: 'Checks', multiSelect: true, options: [{ id: 'q2:choice-1', label: 'Unit tests', description: null }, { id: 'q2:choice-2', label: 'Lint', description: null }] }
+          ] } }
+        return { pending: { kind: 'permission', title: 'Wants to use Bash', detail: 'npm run docs:build', questions: [], choices: [{ key: '1', label: 'Yes', risky: false }, { key: '2', label: "Yes, and don't ask again for npm run commands", risky: true }, { key: '3', label: 'No, and tell Claude what to do differently (esc)', risky: false }], target: { kind: 'terminal', fingerprint: '0123456789abcdef' }, answer: { can: true } } }
+      case 'agent.answer':
+        return { answered: true, message: 'Answered: Yes' }
+      case 'team.agents':
+        return { agents: TEAM_AGENTS.map(({ id }) => (id === 'claude' ? { id, available: true, accounts: 2, note: '2 Orca accounts' } : id === 'codex' || id === 'antigravity' ? { id, available: true, accounts: 0, note: 'Installed; uses its own login' } : { id, available: false, accounts: 0, note: 'No account in Orca and not found on this computer' })) }
+      case 'team.launch':
+        return { terminalId: 'term_fx' }
       case 'star.visit':
         return { show: starOn, url: 'https://github.com/SokpisethNhoeun/agent-flow' }
       case 'agent.attach':
@@ -69,6 +86,10 @@ export async function startFixtureServer(uiDir: string) {
     }
     if (url.pathname === '/__test/update-on' && req.method === 'POST') {
       updateOn = true
+      return json(res, { ok: true })
+    }
+    if (url.pathname === '/__test/chat-question' && req.method === 'POST') {
+      chatQuestion = true
       return json(res, { ok: true })
     }
     if (url.pathname === '/__test/star-on' && req.method === 'POST') {
@@ -163,4 +184,4 @@ function json(res: ServerResponse, value: unknown) {
   res.end(JSON.stringify(value))
 }
 
-export const UI_DIR = join(process.cwd(), 'dist', 'ui')
+export const UI_DIR = join(process.cwd(), 'plugin', 'dist', 'ui')

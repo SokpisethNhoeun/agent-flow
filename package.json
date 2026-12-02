@@ -1,6 +1,6 @@
 {
   "name": "agent-flow",
-  "version": "0.1.61",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "n8n-style live visual multi-agent orchestration view for Orca",
@@ -10,7 +10,7 @@
     "watch": "node build.mjs --watch",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",
-    "check": "npm run typecheck && npm test && npm run build && orca plugin validate .",
+    "check": "npm run typecheck && npm test && npm run build && orca plugin validate plugin",
     "test:ui": "node scripts/ui-walkthrough.mjs",
     "test:ui:fixture": "npm run build && node --import tsx scripts/ui-walkthrough-fixture.ts",
     "check:all": "npm run typecheck && npm test && npm run test:ui:fixture && npm run test:ui"

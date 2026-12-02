@@ -115,11 +115,21 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ── Toolbar ───────────────────────────────────────────────── */
 .af-toolbar {
   display: flex; align-items: center; gap: 6px; padding: 6px 8px; min-height: 42px;
-  border-bottom: 1px solid var(--af-border); background: var(--af-card); flex-wrap: wrap;
+  border-bottom: 1px solid var(--af-border); background: var(--af-card);
+  /* One row, always: see use-toolbar-fit. */
+  flex-wrap: nowrap; overflow: hidden; position: relative; min-width: 0;
 }
+.af-app { grid-template-columns: minmax(0, 1fr); }
+.af-toolbar > * { flex: none; }
+.af-toolbar > .af-ui-select { flex: 0 1 auto; min-width: 124px; }
+.af-toolbar[data-fit='5'] > .af-ui-select { min-width: 60px; }
+.af-toolbar > .af-search { flex: 0 1 200px; min-width: 120px; }
+.af-toolbar > .af-search .af-input { width: 100%; }
+.af-toolbar > .af-search.over { position: absolute; inset: 6px 8px; z-index: 5; background: var(--af-card); }
+.af-toolbar:not([data-fit='0']) .af-attention-label { display: none; }
 .af-brand { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-right: 4px; white-space: nowrap; }
 .af-brand svg { color: var(--af-running); }
-.af-toolbar .grow { flex: 1; }
+.af-toolbar > .grow { flex: 1 1 0; }
 .af-seg { display: inline-flex; border: 1px solid var(--af-border); border-radius: var(--af-radius); overflow: hidden; }
 .af-seg button { border: 0; background: transparent; padding: 4px 10px; cursor: pointer; color: var(--af-muted-fg); white-space: nowrap; }
 .af-seg button[aria-pressed='true'] { background: var(--af-accent); color: var(--af-accent-fg); }
@@ -226,13 +236,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .af-replay-bar input[type='range'] { flex: 1; }
 .af-banner { padding: 6px 10px; font-size: 12px; background: color-mix(in srgb, var(--af-blocked) 16%, var(--af-card)); border-bottom: 1px solid var(--af-border); }
 
-/* compact (sidebar panel) */
-.af-compact .af-search .af-input { width: 130px; }
-.af-compact .af-brand span { display: none; }
 
-@media (max-width: 720px) {
-  .af-search .af-input { width: 120px; }
-}
 
 /* ── Conversation ─────────────────────────────────────────── */
 .af-msg { border: 1px solid var(--af-border); border-radius: var(--af-radius); padding: 6px 8px; display: grid; gap: 4px; background: var(--af-card); }

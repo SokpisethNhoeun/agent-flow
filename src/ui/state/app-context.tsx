@@ -142,6 +142,8 @@ const LABELS: Partial<Record<CommandKind, string>> = {
   'terminal.focus': 'Open terminal',
   'agent.prompt': 'Send message',
   'agent.launch': 'Launch agent',
+  'team.launch': 'Start agent team',
+  'agent.answer': 'Answer',
   'agent.resume': 'Resume session',
   'agent.stop': 'Stop agent',
   'task.create': 'Create task',

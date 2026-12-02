@@ -1,8 +1,8 @@
-![Agent Flow: live canvas of your Orca agents](assets/banner.png)
+![Agent Flow: live canvas of your Orca agents](plugin/assets/banner.png)
 
 # Agent Flow for Orca
 
-![Agent Flow: an agent's chat next to the live canvas (test data)](assets/screenshots/chat.webp)
+![Agent Flow: an agent's chat next to the live canvas (test data)](plugin/assets/screenshots/chat.webp)
 
 A live, n8n-style canvas of everything your agents are doing in [Orca](https://github.com/stablyai/orca):
 lead orchestrators, workers, Claude subagents, tasks and their dependencies, handoffs between agents,
@@ -116,6 +116,29 @@ bottom sends to the agent:
 Model and effort come from the agent's own session files (Claude: each reply's `model` and
 `effort`; Codex: each `turn_context`), so they are real values, updated when they change.
 
+## Answer agents from the chat
+
+When an agent waits for you, its Chat tab shows a **Needs your answer** card above the message box:
+what it wants to do (the command, the file) or the question it asks, with a button per choice.
+
+- **Chat sessions**: questions (one or several, single or multiple choice) and approvals are answered
+  the way Orca's own chat answers them (`agentSession.respondToQuestion` / `respondToApproval`, same
+  experimental runtime connection and setting as sending messages). An answer is sent only if the
+  question is still the same revision.
+- **Terminal agents**: the numbered menu on the agent's screen (e.g. `1. Yes  2. Yes, and don't ask
+  again  3. No`) becomes buttons; a button re-reads the screen and presses that key only if the same
+  menu is still there, then checks it went away.
+- Choices that keep allowing things ("don't ask again", "always") ask you to confirm first.
+
+## Prompt actions and agent teams
+
+Above the message toolbar: **Parallel subagents** (Claude) adds instructions to split the prompt and
+run its parts as parallel subagents; you can read the exact text before sending. **Agent team…**, or
+**Start a run** in the toolbar, picks agents (Claude, Codex, Antigravity, any with an Orca account or
+an installed CLI) and a **primary**: the primary is launched as the lead of a real Orca orchestration
+run, starts the others as parallel workers in their own worktrees, and merges their results. Every
+team launch asks for confirmation first; if Orca refuses it, the reason from Orca's log is shown.
+
 ## Inspector
 
 For the selected node: overview (agent, model, effort, account and how it was identified, duration,
@@ -194,6 +217,8 @@ Optional **team and role labels** (toolbar 👥): name accounts ("Team A") and m
 ("Plan reviewer"). They are stored only in this plugin's local storage, never in the code.
 
 ## Security
+
+Account addresses are masked before they reach any view (`ais*****@k****.a**`).
 
 - The dashboard listens on `127.0.0.1` only and needs a random 256-bit token. The token is kept in
   Orca's encrypted plugin secrets, or in a `0600` file when no OS keyring is available, and a new

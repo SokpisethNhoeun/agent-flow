@@ -2,7 +2,7 @@
 import { sleep } from './browser.mjs'
 
 // Each step is one person-like action, then a screenshot and a check of what should now be true.
-export const liveSteps = ({ click, hover, key, rightClick, type, fill, evaluate }) => [
+export const liveSteps = ({ click, toolbar, hover, key, rightClick, type, fill, evaluate }) => [
   { name: 'Dashboard loaded', act: () => {}, expect: `T.all('.react-flow__node').length > 0` },
   { name: 'Click “Workflow”', act: () => click('radio', 'Workflow'), expect: `T.btn('Workflow').getAttribute('data-state') === 'on'` },
   { name: 'Click “Hierarchy”', act: () => click('radio', 'Hierarchy'), expect: `T.btn('Hierarchy').getAttribute('data-state') === 'on'` },
@@ -18,7 +18,7 @@ export const liveSteps = ({ click, hover, key, rightClick, type, fill, evaluate 
   { name: 'Click “Active”', act: () => click('radio', 'Active'), expect: `T.btn('Active').getAttribute('data-state') === 'on'` },
   { name: 'Click search and type “orca”', act: () => { click('textbox', 'Search nodes'); type('orca') }, expect: `T.label('Search nodes').value === 'orca'` },
   { name: 'Clear the search', act: () => fill('textbox', 'Search nodes', ''), expect: `T.label('Search nodes').value === ''` },
-  { name: 'Hover “Auto-layout” (tooltip)', act: async () => { hover('button', 'Auto-layout (l)'); await sleep(700) }, expect: `T.open('tooltip')` },
+  { name: 'Hover “Auto-layout” (tooltip)', act: async () => { hover('button', 'Auto-layout (l)'); await sleep(700) }, expect: `T.open('tooltip')`, optional: `!!T.btn('Auto-layout (l)')` },
   { name: 'Open “needs you”', act: () => click('button', /needs? you$/), expect: `T.open('menu') && T.all('[role=menuitem]').length > 0`, optional: `!!T.css('.af-attention-btn')` },
   { name: 'Pick the first item', act: () => click('menuitem', /./), expect: `!T.open('menu') && !!T.tab('Info')`, optional: `T.open('menu')` },
   { name: 'Click the “Chat” tab', act: () => click('tab', /^Chat/), expect: `T.tab('Chat').getAttribute('data-state') === 'active' && /messages|No output|Loading/.test(T.text())`, settle: 2500, optional: `!!T.tab('Chat')` },
@@ -28,8 +28,8 @@ export const liveSteps = ({ click, hover, key, rightClick, type, fill, evaluate 
   { name: 'Click the “Info” tab', act: () => click('tab', /^Info/), expect: `T.tab('Info').getAttribute('data-state') === 'active'`, optional: `!!T.tab('Info')` },
   { name: 'Right-click a card (context menu)', act: () => rightClick('.react-flow__node:not(.react-flow__node-project)'), expect: `T.open('menu') && !!T.menuText('Inspect')` },
   { name: 'Press Escape to close the menu', act: () => key('Escape'), expect: `!T.open('menu')` },
-  { name: 'Open “Project boxes” dialog', act: () => click('button', 'Project boxes: names, colors and path rules'), expect: `T.open('dialog')` },
+  { name: 'Open “Project boxes” dialog', act: () => toolbar('Project boxes: names, colors and path rules'), expect: `T.open('dialog')` },
   { name: 'Close it with the × button', act: () => click('button', 'Close'), expect: `!T.open('dialog')` },
-  { name: 'Open “Team and role labels” dialog', act: () => click('button', 'Team and role labels'), expect: `T.open('dialog')` },
+  { name: 'Open “Team and role labels” dialog', act: () => toolbar('Team and role labels'), expect: `T.open('dialog')` },
   { name: 'Press Escape to close it', act: () => key('Escape'), expect: `!T.open('dialog')` }
 ]

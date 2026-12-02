@@ -1,6 +1,7 @@
 /* Chat, styled after Orca's own chat tab (spacing, sizes and color mixes taken from Orca's
    renderer). Colors derive from the theme tokens, so light, dark and Orca's theme all work. */
-.af-chat {
+/* The message box also appears without a conversation (no output yet, plain terminals). */
+.af-chat, .af-chat-composer {
   --chat-fg: color-mix(in srgb, var(--af-fg) 82%, var(--af-card));
   --chat-strong: color-mix(in srgb, var(--af-fg) 92%, var(--af-card));
   --chat-faint: var(--af-muted-fg);
@@ -13,8 +14,8 @@
   --chat-composer: color-mix(in srgb, var(--af-fg) 2%, var(--af-card));
   --chat-composer-border: color-mix(in srgb, var(--af-fg) 11%, transparent);
   --chat-link: color-mix(in srgb, var(--af-running-text) 70%, var(--af-fg));
-  display: flex; flex-direction: column; min-height: 0; flex: 1; background: var(--af-card);
 }
+.af-chat { display: flex; flex-direction: column; min-height: 0; flex: 1; background: var(--af-card); }
 
 /* Thread: centered column, 20 px between messages */
 .af-chat-scroll { flex: 1; }
@@ -103,7 +104,7 @@
 .af-chat-image-full { max-width: 100%; max-height: 75vh; display: block; margin: 0 auto; border-radius: 8px; }
 
 /* Composer: rounded card, text on top, toolbar below, round send button */
-.af-chat-composer { padding: 8px 12px 14px; background: var(--af-card); }
+.af-chat-composer { container-type: inline-size; flex: none; padding: 8px 12px 14px; background: var(--af-card); }
 .af-chat-composer-card { max-width: 46rem; margin: 0 auto; border-radius: 14px; border: 1px solid var(--chat-composer-border); background: var(--chat-composer); padding: 6px; box-shadow: 0 1px 2px 0 rgb(0 0 0 / .05); display: grid; gap: 2px; }
 .af-chat-composer-card.sending { opacity: .85; }
 .af-chat-input { display: block; width: 100%; min-height: 48px; max-height: calc(8lh + .5rem); padding: 4px 8px; border: 0; outline: none; resize: none; background: transparent; font: inherit; font-size: 14px; line-height: 1.55; color: var(--chat-strong); overflow-y: auto; }
@@ -145,3 +146,53 @@
 @media (hover: none) { .af-chat-attachment-remove { opacity: 1; } }
 .af-chat-icon-btn.big { width: 32px; height: 32px; }
 .af-chat-spinner.dark { border-color: color-mix(in srgb, var(--af-fg) 25%, transparent); border-top-color: var(--af-fg); }
+
+/* Needs your answer (above the message box) */
+.af-pending { max-width: 46rem; margin: 0 auto 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--af-blocked) 55%, transparent); background: color-mix(in srgb, var(--af-blocked) 9%, var(--af-card)); display: grid; gap: 8px; font-size: 13px; color: var(--chat-fg); }
+.af-pending header { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.af-pending header svg { color: var(--af-blocked-text, var(--af-blocked)); flex: none; }
+.af-pending header b { font-weight: 600; color: var(--chat-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.af-pending-tag { margin-left: auto; flex: none; font-size: 11px; color: var(--af-blocked-text, var(--af-blocked)); }
+.af-pending-detail { max-height: 140px; margin: 0; }
+.af-pending-question p { margin: 0; }
+.af-pending-question ul { margin: 4px 0 0; padding-left: 18px; color: var(--chat-faint); }
+.af-pending-questions { display: grid; gap: 10px; }
+.af-pending-question { border: 0; margin: 0; padding: 0; min-width: 0; }
+.af-pending-question legend { padding: 0; margin-bottom: 6px; color: var(--chat-strong); }
+.af-pending-options { display: grid; gap: 6px; }
+.af-pending-option { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--af-border); background: var(--af-card); color: var(--chat-fg); font: inherit; text-align: left; cursor: pointer; }
+.af-pending-option:hover:not(:disabled) { background: var(--af-accent); }
+.af-pending-option:focus-visible { outline: 2px solid var(--af-ring); outline-offset: 1px; }
+.af-pending-option[aria-checked=true] { border-color: var(--af-ring); box-shadow: inset 0 0 0 1px var(--af-ring); }
+.af-pending-option:disabled { opacity: .55; cursor: not-allowed; }
+.af-pending-option b { display: block; font-weight: 500; }
+.af-pending-option small { display: block; margin-top: 2px; font-size: 12px; color: var(--chat-faint); }
+.af-pending-mark { flex: none; display: grid; place-items: center; width: 16px; height: 16px; margin-top: 2px; border-radius: 4px; border: 1px solid var(--af-border); }
+.af-pending-option[role=radio] .af-pending-mark { border-radius: 999px; }
+.af-pending-option[aria-checked=true] .af-pending-mark { background: var(--af-primary); color: var(--af-primary-fg); border-color: transparent; }
+.af-pending-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.af-pending-choices .af-btn { max-width: 100%; white-space: normal; text-align: left; height: auto; min-height: 28px; padding: 4px 10px; }
+.af-pending-key { display: inline-grid; place-items: center; min-width: 16px; height: 16px; border-radius: 4px; font-size: 10.5px; font-weight: 600; background: color-mix(in srgb, currentColor 16%, transparent); }
+.af-pending-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--chat-faint); }
+
+/* Prompt actions (taps in the message toolbar) */
+/* One row, always: labels give way to icons, then the model name is cut. */
+.af-chat-toolbar { flex-wrap: nowrap; }
+.af-chat-toolbar > * { flex: none; }
+.af-chat-toolbar > .af-chat-pill.model { flex: 0 1 auto; min-width: 0; }
+.af-prompt-chips, .af-prompt-toggle { display: inline-flex; flex-wrap: nowrap; gap: 4px; }
+.af-prompt-chips { margin: 0 4px; }
+@container (max-width: 420px) { .af-chat-route { display: none; } }
+.af-prompt-chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--af-border); background: transparent; color: var(--chat-fg); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.af-prompt-chip:hover:not([aria-disabled=true]):not([aria-pressed=true]) { background: var(--af-accent); }
+.af-prompt-chip:focus-visible { outline: 2px solid var(--af-ring); outline-offset: 1px; }
+/* aria-pressed: the tooltip around the chip replaces its data-state. */
+.af-prompt-chip[aria-pressed=true] { background: var(--af-primary); color: var(--af-primary-fg); border-color: transparent; }
+.af-prompt-chip[aria-disabled=true] { opacity: .5; cursor: not-allowed; }
+.af-prompt-preview { margin-top: 6px; font-size: 12px; color: var(--af-muted-fg); }
+.af-prompt-preview summary { cursor: pointer; }
+.af-prompt-preview .af-pre { margin-top: 6px; max-height: 220px; }
+@container (max-width: 560px) {
+  .af-prompt-chip > span { display: none; }
+  .af-prompt-chip { width: 28px; padding: 0; justify-content: center; }
+}

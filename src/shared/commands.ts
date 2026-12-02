@@ -1,6 +1,8 @@
 // Command contract between every UI and the worker. The worker re-validates every field;
 // UIs use the same validators to disable invalid actions early.
 
+import { TEAM_AGENT_IDS } from './prompt-actions/agents.ts'
+
 export type CommandKind =
   | 'terminal.focus'
   | 'terminal.read'
@@ -34,6 +36,10 @@ export type CommandKind =
   | 'star.answer'
   | 'update.check'
   | 'update.run'
+  | 'team.agents'
+  | 'team.launch'
+  | 'agent.pending'
+  | 'agent.answer'
 
 export type CommandRequest = {
   requestId: string
@@ -57,20 +63,21 @@ export type CommandAvailability = {
   reason: string | null
 }
 
-export const DESTRUCTIVE_COMMANDS: ReadonlySet<CommandKind> = new Set(['agent.stop', 'task.cancel'])
+/** Need the person's confirmation: they stop work, or start several agents that use account quota. */
+export const DESTRUCTIVE_COMMANDS: ReadonlySet<CommandKind> = new Set(['agent.stop', 'task.cancel', 'team.launch'])
 
 export const ALL_COMMANDS: readonly CommandKind[] = [
   'terminal.focus', 'terminal.read', 'agent.launch', 'agent.resume', 'agent.stop', 'agent.readOutput',
   'task.create', 'task.update', 'task.cancel', 'task.retry', 'task.dispatch', 'gate.resolve',
   'worktree.create', 'worktree.open', 'worktree.inspect', 'message.send', 'model.change',
-  'labels.update', 'history.list', 'history.load', 'dashboard.info', 'entity.detail', 'dashboard.enable', 'dashboard.controls', 'agent.prompt', 'agent.image', 'viewer.ping', 'agent.attach', 'star.visit', 'star.answer', 'update.check', 'update.run'
+  'labels.update', 'history.list', 'history.load', 'dashboard.info', 'entity.detail', 'dashboard.enable', 'dashboard.controls', 'agent.prompt', 'agent.image', 'viewer.ping', 'agent.attach', 'star.visit', 'star.answer', 'update.check', 'update.run', 'team.agents', 'team.launch', 'agent.pending', 'agent.answer'
 ]
 
 /** Commands that only read state; safe for the dashboard without control rights. */
 export const READ_ONLY_COMMANDS: ReadonlySet<CommandKind> = new Set([
   'terminal.read', 'agent.readOutput', 'worktree.inspect', 'history.list', 'history.load', 'dashboard.info', 'entity.detail', 'agent.image', 'viewer.ping',
   // Only Agent Flow's own "star the project" prompt state; nothing in Orca changes.
-  'star.visit', 'star.answer', 'update.check'
+  'star.visit', 'star.answer', 'update.check', 'team.agents', 'agent.pending'
 ])
 
 export class ValidationError extends Error {
@@ -194,6 +201,28 @@ export const COMMAND_PARAMS: Record<CommandKind, Record<string, FieldSpec>> = {
   'update.check': { force: { type: 'boolean' } },
   /** Runs `orca plugin update` for this plugin. */
   'update.run': {},
+  /** What a blocked or waiting agent is asking, and the choices on its screen. */
+  'agent.pending': { agentId: { type: 'string', required: true, pattern: ID } },
+  /** Presses a choice's key, only if the same question (fingerprint) is still on screen. */
+  'agent.answer': {
+    agentId: { type: 'string', required: true, pattern: ID },
+    /** Terminal: the key to press, and the menu it belongs to. */
+    key: { type: 'string', pattern: /^[1-9]$/ },
+    fingerprint: { type: 'string', pattern: /^[a-f0-9]{16}$/ },
+    /** Chat session: the waiting prompt, its revision, and the chosen option ids. */
+    itemId: { type: 'string', max: 600, pattern: /^[A-Za-z0-9_:.%~-]{1,600}$/ },
+    revision: { type: 'string', pattern: /^\d{1,9}$/ },
+    optionIds: { type: 'stringArray', maxItems: 32, pattern: /^[A-Za-z0-9_:.%~-]{1,200}$/ }
+  },
+  /** Agents that can join a combined run on this computer. */
+  'team.agents': {},
+  /** Launches the primary agent as lead of a combined run; the worker builds the prompt. */
+  'team.launch': {
+    workspaceId: { type: 'string', required: true, max: 1000 },
+    primary: { type: 'string', required: true, oneOf: TEAM_AGENT_IDS },
+    workers: { type: 'stringArray', maxItems: 6, pattern: AGENT },
+    prompt: { type: 'string', required: true, max: 20000 }
+  },
   'star.visit': {},
   'star.answer': { answer: { type: 'string', required: true, oneOf: ['starred', 'later', 'never'] } },
   /** One base64 chunk of an image for the message box; the last one (`done`) saves it. */

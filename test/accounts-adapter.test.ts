@@ -33,14 +33,14 @@ describe('AccountsAdapter', () => {
   it('loads accounts from `orca account list`', async () => {
     const { adapter, ctx } = setup([])
     await adapter.refresh()
-    assert.deepEqual(ctx.store.read().accounts.acc1, { id: 'acc1', provider: 'claude', email: 'a@example.com', label: null, active: true })
+    assert.deepEqual(ctx.store.read().accounts.acc1, { id: 'acc1', provider: 'claude', email: 'a*****@e****.c**', label: null, active: true })
   })
 
   it('maps an agent to its account through the session file', async () => {
     const { adapter, ctx } = setup()
     await adapter.refresh()
     const agent = ctx.store.read().agents['term:a']
-    assert.deepEqual(agent.account, { accountId: 'acc1', label: 'a@example.com', provider: 'claude', source: 'session-file' })
+    assert.deepEqual(agent.account, { accountId: 'acc1', label: 'a*****@e****.c**', provider: 'claude', source: 'session-file' })
     assert.ok(agent.evidence.includes('session-file'))
   })
 
@@ -63,7 +63,7 @@ describe('AccountsAdapter', () => {
     assert.equal(ctx.store.read().agents['term:t7'].account, null)
     adapter.onLaunch({ agent: 'claude', terminalId: 't7', env: { CLAUDE_CONFIG_DIR: home } })
     adapter.applyToAgents()
-    assert.deepEqual(ctx.store.read().agents['term:t7'].account, { accountId: 'acc1', label: 'a@example.com', provider: 'claude', source: 'launch-capture' })
+    assert.deepEqual(ctx.store.read().agents['term:t7'].account, { accountId: 'acc1', label: 'a*****@e****.c**', provider: 'claude', source: 'launch-capture' })
   })
 
   it('the session file wins over the launch capture', async () => {
