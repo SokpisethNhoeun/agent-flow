@@ -1,8 +1,11 @@
 import { after, before, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmod, writeFile } from 'node:fs/promises'
+import childProcess from 'node:child_process'
+import { writeFile } from 'node:fs/promises'
+import { syncBuiltinESMExports } from 'node:module'
+import os from 'node:os'
 import { join } from 'node:path'
-import { createCliRunner, looksLikeScreenReader, parseCliOutput } from '../src/worker/cli/orca-cli.ts'
+import { createCliRunner, looksLikeScreenReader, parseCliOutput, resolveCliPath } from '../src/worker/cli/orca-cli.ts'
 import { tempDir } from './helpers/fixtures.ts'
 
 describe('parseCliOutput', () => {
@@ -69,6 +72,41 @@ describe('looksLikeScreenReader', () => {
   })
 })
 
+describe('resolveCliPath', () => {
+  it('skips a rejected probe and uses the Windows executable without spawning orca.cmd', async (t) => {
+    const { dir, cleanup } = await tempDir()
+    const previousPath = process.env.PATH
+    t.after(async () => {
+      if (previousPath === undefined) delete process.env.PATH
+      else process.env.PATH = previousPath
+      t.mock.restoreAll()
+      syncBuiltinESMExports()
+      await cleanup()
+    })
+    const broken = join(dir, 'broken.exe')
+    const exe = join(dir, 'orca.exe')
+    const cmd = join(dir, 'orca.cmd')
+    for (const path of [broken, exe, cmd]) await writeFile(path, '')
+    const probes: string[] = []
+    process.env.PATH = dir
+    t.mock.method(os, 'platform', () => 'win32')
+    type Callback = (err: null, out: string) => void
+    t.mock.method(childProcess, 'execFile', (path: string, args: string[], options: { timeout: number }, done: Callback) => {
+      probes.push(path)
+      if (path !== exe) throw new Error('spawn EINVAL')
+      assert.deepEqual(args, ['status', '--json'])
+      assert.equal(options.timeout, 15000)
+      done(null, '{"ok":true,"result":{"app":{}}}')
+    })
+    syncBuiltinESMExports()
+    assert.equal(await resolveCliPath(broken), exe)
+    assert.deepEqual(probes, [broken, exe])
+    process.env.PATH = ''
+    assert.equal(await resolveCliPath(cmd), exe)
+    assert.deepEqual(probes, [broken, exe, exe])
+  })
+})
+
 describe('createCliRunner', () => {
   it('reports cli_unavailable without a path', async () => {
     const result = await createCliRunner(null).run(['status'])
@@ -77,15 +115,8 @@ describe('createCliRunner', () => {
   })
 
   it('runs an executable with --json and parses its output', async () => {
-    const { dir, cleanup } = await tempDir()
-    try {
-      const path = join(dir, 'fake-orca')
-      await writeFile(path, '#!/bin/sh\nprintf \'{"ok":true,"result":{"args":"%s"}}\' "$*"\n')
-      await chmod(path, 0o755)
-      const result = await createCliRunner(path).run<{ args: string }>(['orchestration', 'run-list'])
-      assert.deepEqual(result, { ok: true, result: { args: 'orchestration run-list --json' } })
-    } finally {
-      await cleanup()
-    }
+    const script = 'console.log(JSON.stringify({ ok: true, result: process.argv.slice(1) }))'
+    const result = await createCliRunner(process.execPath).run<string[]>(['-e', script, '--', 'orchestration', 'run-list'])
+    assert.deepEqual(result, { ok: true, result: ['orchestration', 'run-list', '--json'] })
   })
 })

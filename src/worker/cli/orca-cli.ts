@@ -22,21 +22,24 @@ const MAX_OUTPUT = 8 * 1024 * 1024
 export async function resolveCliPath(override: string | null): Promise<string | null> {
   const home = homedir()
   const candidates: string[] = []
-  if (override) candidates.push(override)
+  const windows = platform() === 'win32'
+  // The Windows orca.cmd shim needs a shell. Use its native launcher with execFile.
+  if (override) candidates.push(windows ? override.replace(/(^|[\\/])orca\.cmd$/i, '$1orca.exe') : override)
   if (platform() === 'linux') candidates.push(join(home, '.config/orca/linux-orca-cli-shim/orca'))
-  const exe = platform() === 'win32' ? ['orca.cmd', 'orca.exe', 'orca'] : ['orca']
-  for (const dir of (process.env.PATH ?? '').split(delimiter)) for (const name of exe) if (dir) candidates.push(join(dir, name))
+  const exe = windows ? 'orca.exe' : 'orca'
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) if (dir) candidates.push(join(dir, exe))
   if (platform() === 'darwin') candidates.push('/usr/local/bin/orca', '/opt/homebrew/bin/orca', '/Applications/Orca.app/Contents/Resources/bin/orca')
-  if (platform() === 'win32') candidates.push(join(process.env.LOCALAPPDATA ?? join(home, 'AppData/Local'), 'Programs/Orca/resources/bin/orca.cmd'))
+  if (windows) candidates.push(join(process.env.LOCALAPPDATA ?? join(home, 'AppData/Local'), 'Programs/Orca/resources/bin', exe))
   if (platform() === 'linux') candidates.push('/usr/local/bin/orca')
   for (const candidate of [...new Set(candidates)]) {
     try {
-      await access(candidate, platform() === 'win32' ? constants.F_OK : constants.X_OK)
+      await access(candidate, windows ? constants.F_OK : constants.X_OK)
+      if (await looksLikeScreenReader(candidate)) continue
+      if (await confirmsOrcaIde(candidate)) return candidate
     } catch {
+      // A candidate can exist but still fail to spawn (e.g. EINVAL).
       continue
     }
-    if (await looksLikeScreenReader(candidate)) continue
-    if (await confirmsOrcaIde(candidate)) return candidate
   }
   return null
 }
@@ -52,8 +55,10 @@ export async function looksLikeScreenReader(path: string): Promise<boolean> {
 }
 
 function confirmsOrcaIde(path: string): Promise<boolean> {
+  // The native Windows launcher can take longer than 6s to report status.
+  const timeout = platform() === 'win32' ? 15000 : 6000
   return new Promise((resolve) => {
-    execFile(path, ['status', '--json'], { timeout: 6000, maxBuffer: 1024 * 1024, windowsHide: true }, (_error, stdout) => {
+    execFile(path, ['status', '--json'], { timeout, maxBuffer: 1024 * 1024, windowsHide: true }, (_error, stdout) => {
       const parsed = parseCliOutput<{ app?: unknown }>(stdout ?? '', null)
       resolve(parsed.ok && typeof parsed.result === 'object' && parsed.result !== null && 'app' in parsed.result)
     })

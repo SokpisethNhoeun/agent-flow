@@ -2174,21 +2174,22 @@ var MAX_OUTPUT = 8 * 1024 * 1024;
 async function resolveCliPath(override) {
   const home = homedir4();
   const candidates = [];
-  if (override) candidates.push(override);
+  const windows = platform() === "win32";
+  if (override) candidates.push(windows ? override.replace(/(^|[\\/])orca\.cmd$/i, "$1orca.exe") : override);
   if (platform() === "linux") candidates.push(join5(home, ".config/orca/linux-orca-cli-shim/orca"));
-  const exe = platform() === "win32" ? ["orca.cmd", "orca.exe", "orca"] : ["orca"];
-  for (const dir of (process.env.PATH ?? "").split(delimiter)) for (const name of exe) if (dir) candidates.push(join5(dir, name));
+  const exe = windows ? "orca.exe" : "orca";
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) if (dir) candidates.push(join5(dir, exe));
   if (platform() === "darwin") candidates.push("/usr/local/bin/orca", "/opt/homebrew/bin/orca", "/Applications/Orca.app/Contents/Resources/bin/orca");
-  if (platform() === "win32") candidates.push(join5(process.env.LOCALAPPDATA ?? join5(home, "AppData/Local"), "Programs/Orca/resources/bin/orca.cmd"));
+  if (windows) candidates.push(join5(process.env.LOCALAPPDATA ?? join5(home, "AppData/Local"), "Programs/Orca/resources/bin", exe));
   if (platform() === "linux") candidates.push("/usr/local/bin/orca");
   for (const candidate of [...new Set(candidates)]) {
     try {
-      await access(candidate, platform() === "win32" ? constants.F_OK : constants.X_OK);
+      await access(candidate, windows ? constants.F_OK : constants.X_OK);
+      if (await looksLikeScreenReader(candidate)) continue;
+      if (await confirmsOrcaIde(candidate)) return candidate;
     } catch {
       continue;
     }
-    if (await looksLikeScreenReader(candidate)) continue;
-    if (await confirmsOrcaIde(candidate)) return candidate;
   }
   return null;
 }
@@ -2201,8 +2202,9 @@ async function looksLikeScreenReader(path) {
   }
 }
 function confirmsOrcaIde(path) {
+  const timeout = platform() === "win32" ? 15e3 : 6e3;
   return new Promise((resolve3) => {
-    execFile(path, ["status", "--json"], { timeout: 6e3, maxBuffer: 1024 * 1024, windowsHide: true }, (_error, stdout) => {
+    execFile(path, ["status", "--json"], { timeout, maxBuffer: 1024 * 1024, windowsHide: true }, (_error, stdout) => {
       const parsed = parseCliOutput(stdout ?? "", null);
       resolve3(parsed.ok && typeof parsed.result === "object" && parsed.result !== null && "app" in parsed.result);
     });
